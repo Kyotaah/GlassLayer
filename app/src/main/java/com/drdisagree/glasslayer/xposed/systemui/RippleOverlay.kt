@@ -5,6 +5,7 @@ import android.graphics.PixelFormat
 import android.graphics.PointF
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.WindowManager
 import com.drdisagree.glasslayer.xposed.hook.Guard
 import com.drdisagree.glasslayer.xposed.hook.HostApplication
@@ -14,12 +15,19 @@ internal object RippleOverlay {
     private const val WINDOW_TITLE = "GlassLayerWaterRipple"
     private const val TYPE_SECURE_SYSTEM_OVERLAY = 2015
     private const val TAG_REMOVE = "RippleOverlay.remove"
+    private const val GRACE_MS = 1000L
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var current: UnlockRippleView? = null
+    private var shownUntil = 0L
 
     val isShowing: Boolean
-        get() = current != null
+        get() {
+            val view = current ?: return false
+            if (SystemClock.uptimeMillis() <= shownUntil) return true
+            view.finish()
+            return false
+        }
 
     fun play(context: Context, origin: PointF, durationScale: Float) {
         cancel()
@@ -27,6 +35,7 @@ internal object RippleOverlay {
         val manager = context.getSystemService(WindowManager::class.java) ?: return
         manager.addView(view, layoutParams())
         current = view
+        shownUntil = SystemClock.uptimeMillis() + (GlassConfig.unlockRippleDurationMs * durationScale).toLong() + GRACE_MS
     }
 
     fun cancel() {

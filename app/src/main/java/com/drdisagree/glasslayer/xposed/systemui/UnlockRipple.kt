@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.PointF
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.view.MotionEvent
 import com.drdisagree.glasslayer.xposed.hook.Guard
@@ -74,8 +75,11 @@ object UnlockRipple {
         if (!GlassConfig.unlockRippleActive) mainHandler.post { Guard.run(TAG_CANCEL, Unit) { RippleOverlay.cancel() } }
     }
 
-    private fun mutesStock(): Boolean =
-        GlassConfig.unlockRippleActive && (RippleOverlay.isShowing || SystemClock.uptimeMillis() - fingerprintAt < STOCK_MUTE_MS)
+    private fun mutesStock(): Boolean {
+        if (!GlassConfig.unlockRippleActive || DozeTracker.isDozing || DozeTracker.dozeAmount > 0f) return false
+        if (HostApplication.get()?.getSystemService(PowerManager::class.java)?.isInteractive == false) return false
+        return RippleOverlay.isShowing || SystemClock.uptimeMillis() - fingerprintAt < STOCK_MUTE_MS
+    }
 
     private fun start() {
         if (!GlassConfig.unlockRippleActive) return
