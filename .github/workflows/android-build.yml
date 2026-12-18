@@ -4,13 +4,6 @@ on:
   push:
     branches:
       - transsion-lockscreen-glass-20261219
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "gradlew"
-      - "*.gradle.kts"
-      - "settings.gradle.kts"
-      - ".github/workflows/android-build.yml"
   workflow_dispatch:
 
 permissions:
