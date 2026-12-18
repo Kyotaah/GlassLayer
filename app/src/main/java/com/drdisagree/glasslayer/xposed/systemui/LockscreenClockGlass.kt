@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Display
 import android.view.View
+import android.view.ViewGroup
 import com.drdisagree.glasslayer.data.source.PrefKeys
 import com.drdisagree.glasslayer.xposed.glass.ClockGlassShader
 import com.drdisagree.glasslayer.xposed.hook.Guard
@@ -35,6 +36,9 @@ object LockscreenClockGlass {
     private const val STYLE_SECTION = "${SystemUiModule.PACKAGE}.keyguard.ui.view.layout.sections.KeyguardClockStyleSection"
     private const val CLOCK_STYLE = "${SystemUiModule.PACKAGE}.clocks.ClockStyle"
     private const val CLOCK_EVENTS = "com.android.keyguard.ClockEventController"
+    private const val TRANSSION_CLOCK_BINDER = "${SystemUiModule.PACKAGE}.keyguard.ui.binder.TrKeyguardClockViewBinder"
+    private const val TRANSSION_CLOCK_SECTION = "${SystemUiModule.PACKAGE}.keyguard.ui.sections.TrClockSection"
+    private const val TRANSSION_CLOCK_VIEW = "com.transsion.keyguard.clock.ui.KeyguardClockView"
     private const val USER_SWITCHED = "android.intent.action.USER_SWITCHED"
     private const val EXTRA_USER = "android.intent.extra.user_handle"
     private const val MAX_SCALE_RES = "config_wallpaperMaxScale"
@@ -75,6 +79,21 @@ object LockscreenClockGlass {
             val clock = chain.thisObject.field("clockStyleView") ?: return@hookAllAfter
             customClocks.add(clock)
             (clock.field("currentClockView") as? View)?.let(::watchCustom)
+        }
+        // Transsion builds use a separate binder and a View-based clock implementation.
+        hooks += HookEnv.findClass(TRANSSION_CLOCK_BINDER).hookAllAfter("access\$getClockView") { _, result ->
+            (result as? View)?.let(::watchTranssionClockTree)
+        }
+        hooks += HookEnv.findClass(TRANSSION_CLOCK_SECTION).hookAllAfter("addViews") { chain, _ ->
+            (chain.args.firstOrNull() as? View)?.let(::watchTranssionClockTree)
+        }
+        hooks += HookEnv.findClass(TRANSSION_CLOCK_SECTION).hookAllAfter("bindData") { chain, _ ->
+            (chain.args.firstOrNull() as? View)?.let(::watchTranssionClockTree)
+        }
+        listOf("onAttachedToWindow", "onFinishInflate", "onConfigurationChanged", "onTimeChanged", "onTimeFormatChanged", "setClockLevel", "setClockType", "setColorMeta", "setEffectFraction").forEach { method ->
+            hooks += HookEnv.findClass(TRANSSION_CLOCK_VIEW).hookAllAfter(method) { chain, _ ->
+                (chain.thisObject as? View)?.let(::watch)
+            }
         }
         hooks += LockWallpaperTracker.install(::onWallpaperChanged)
         hooks += HookEnv.findClass(CLOCK_STYLE).hookAllAfter("updateClockView") { chain, _ ->
@@ -138,6 +157,16 @@ object LockscreenClockGlass {
         ClockViews.collect(root, found)
         found.forEach(::watch)
         found.clear()
+    }
+
+    private fun watchTranssionClockTree(root: View) {
+        if (root.javaClass.name == TRANSSION_CLOCK_VIEW) {
+            watch(root)
+            return
+        }
+        if (root is ViewGroup) {
+            for (index in 0 until root.childCount) watchTranssionClockTree(root.getChildAt(index))
+        }
     }
 
     private fun watch(view: View) {

@@ -28,6 +28,7 @@ object LockscreenShortcutGlass {
     private const val EXPANDABLE_CONTROLLER_KT = "com.android.compose.animation.ExpandableControllerKt"
     private const val EXPANDABLE_KT = "com.android.compose.animation.ExpandableKt"
     private const val BACKGROUND_KT = "androidx.compose.foundation.BackgroundKt"
+    private const val TRANSSION_SHORTCUT_VIEW = "com.transsion.keyguard.quickaffordance.TrLaunchableImageView"
 
     private val shortcutViews = Collections.newSetFromMap(WeakHashMap<View, Boolean>())
     private val shortcutControllers = Collections.newSetFromMap(WeakHashMap<Any, Boolean>())
@@ -44,6 +45,17 @@ object LockscreenShortcutGlass {
             val view = chain.args.firstOrNull() as? View ?: return@hookAllAfter
             shortcutViews.add(view)
             applyShortcutGlass(view)
+        }
+        // Transsion replaces the stock Compose affordance with a custom ImageView.
+        hooks += HookEnv.findClass(TRANSSION_SHORTCUT_VIEW).hookMatching(
+            Regex("onLayout|setCircleColor|setCircleRadius|setOpenIcon|setCloseIcon|setImageScale|setKeyguardUpdateMonitor|setVisibility")
+        ) { chain ->
+            val result = chain.proceed()
+            (chain.thisObject as? View)?.let { view ->
+                shortcutViews.add(view)
+                applyShortcutGlass(view)
+            }
+            result
         }
 
         hooks += HookEnv.findClass(SHORTCUT_PROVIDER).hookMatching(Regex("KeyguardShortcut")) { chain ->

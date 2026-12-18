@@ -35,6 +35,14 @@ object BouncerGlass {
     private const val PIN_GLASS_KEY = 0
     private const val ROUND_RECT_ARGS = 5
     private const val GET_SIZE = "getSize-NH-jbRc"
+    private val TRANSSION_PASSWORD_SURFACE_VIEWS = listOf(
+        "com.android.keyguard.TrKeyguardPasswordView",
+        "com.android.keyguard.TrKeyguardSimPinView",
+        "com.android.keyguard.TrKeyguardSimPukView"
+    )
+    private val TRANSSION_PASSWORD_SURFACE_LIFECYCLE = Regex(
+        "onFinishInflate|onAttachedToWindow|onConfigurationChanged|onOrientationChanged"
+    )
 
     private val views = WeakHashMap<View, Boolean>()
     private val recomposeScopes = Collections.newSetFromMap(WeakHashMap<Any, Boolean>())
@@ -60,6 +68,19 @@ object BouncerGlass {
         }
         hooks += HookEnv.findClass(EMERGENCY_BUTTON).hookAllAfter("onFinishInflate") { chain, _ ->
             track(chain.thisObject as View, false)
+        }
+        TRANSSION_PASSWORD_SURFACE_VIEWS.forEach { className ->
+            hooks += HookEnv.findClass(className).hookMatching(TRANSSION_PASSWORD_SURFACE_LIFECYCLE) { chain ->
+                val result = chain.proceed()
+                (chain.thisObject as? View)?.let { root ->
+                    root.post {
+                        Guard.run("BouncerGlass.transsion_password_surface", Unit) {
+                            trackTranssionPasswordSurface(root)
+                        }
+                    }
+                }
+                result
+            }
         }
         hooks += HookEnv.findClass(PIN_BOUNCER_KT).hookMatching(Regex("ActionButton(-.*)?")) { chain ->
             actionKeyDepth++
@@ -123,6 +144,20 @@ object BouncerGlass {
     private fun track(view: View, accent: Boolean) {
         views[view] = accent
         apply(view, accent)
+    }
+
+    private fun trackTranssionPasswordSurface(root: View) {
+        val surfaceId = root.resources.getIdentifier(
+            "password_view_background",
+            "id",
+            SystemUiModule.PACKAGE
+        )
+        if (surfaceId == 0) return
+
+        val surface = root.findViewById<View>(surfaceId) ?: return
+        if (surface.background != null) {
+            track(surface, false)
+        }
     }
 
     private fun apply(view: View, accent: Boolean) {

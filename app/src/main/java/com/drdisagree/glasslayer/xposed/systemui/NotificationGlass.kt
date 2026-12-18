@@ -34,6 +34,7 @@ import kotlin.math.roundToInt
 object NotificationGlass {
 
     private const val BACKGROUND_VIEW = "${SystemUiModule.PACKAGE}.statusbar.notification.row.NotificationBackgroundView"
+    private const val TRANSSION_BACKGROUND_VIEW = "${SystemUiModule.PACKAGE}.statusbar.notification.row.TrNotificationBackgroundView"
     private const val HEADER_VIEW = "android.view.NotificationHeaderView"
     private const val EXPAND_BUTTON = "com.android.internal.widget.NotificationExpandButton"
     private const val ROW_SEARCH_DEPTH = 6
@@ -60,6 +61,14 @@ object NotificationGlass {
     fun install(): Int {
         var hooks = 0
         hooks += HookEnv.findClass(BACKGROUND_VIEW).hookAllBefore("onDraw") { chain ->
+            val view = chain.thisObject as View
+            if (view.javaClass.name == TRANSSION_BACKGROUND_VIEW) return@hookAllBefore
+            val canvas = chain.args.firstOrNull() as? Canvas ?: return@hookAllBefore
+            backgroundViews.add(view)
+            drawNotificationGlass(view, canvas)
+        }
+        // The Transsion view overrides onDraw, so the base-class hook alone misses it.
+        hooks += HookEnv.findClass(TRANSSION_BACKGROUND_VIEW).hookAllBefore("onDraw") { chain ->
             val canvas = chain.args.firstOrNull() as? Canvas ?: return@hookAllBefore
             val view = chain.thisObject as View
             backgroundViews.add(view)
